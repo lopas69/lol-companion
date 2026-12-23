@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LoL Companion Overlay</title>
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+  <div id="ov-root" data-tauri-drag-region>
+    <div class="ov-head" data-tauri-drag-region>
+      <span class="ov-dot" id="ov-dot"></span>
+      <span class="ov-title" id="ov-title">LoL Companion</span>
+      <span class="ov-grip" data-tauri-drag-region>⋮⋮</span>
+    </div>
+    <div id="ov-body">
+      <div class="ov-idle">Waiting for champion select…</div>
+    </div>
+  </div>
+  <script src="overlay.js"></script>
+</body>
+</html>

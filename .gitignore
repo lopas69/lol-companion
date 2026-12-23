@@ -1,0 +1,10 @@
+# Build output
+target/
+dist/
+*.exe
+
+# OS / editor noise
+Thumbs.db
+*.log
+.vscode/
+.idea/
