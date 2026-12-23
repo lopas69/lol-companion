@@ -996,6 +996,46 @@ h1, h2, h3, p { margin: 0; }
 .settings-actions { display: flex; align-items: center; gap: 12px; padding: 4px 2px; }
 .overlay-toggle { width: 100%; margin-bottom: 10px; }
 
+/* --------------------------------------------------------- buildstyle tags */
+.build-tags { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.all-tags { display: inline-flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
+
+.btag {
+  font-size: 9px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase;
+  padding: 4px 9px; border-radius: 999px;
+  color: var(--text-soft);
+  background: var(--card-hover);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.btag-ap { color: #d9c8ff; background: rgba(147, 99, 255, 0.16); border-color: rgba(147, 99, 255, 0.45); }
+.btag-ad { color: #ffd2b8; background: rgba(242, 99, 33, 0.16); border-color: rgba(242, 99, 33, 0.45); }
+.btag-bruiser { color: #b8ffd9; background: rgba(30, 180, 110, 0.14); border-color: rgba(30, 180, 110, 0.42); }
+.btag-tank { color: #bcd8ff; background: rgba(60, 130, 246, 0.16); border-color: rgba(60, 130, 246, 0.45); }
+.btag-crit { color: #ffe9ad; background: rgba(232, 179, 57, 0.14); border-color: rgba(232, 179, 57, 0.45); }
+.btag-hybrid { color: #ffc2dd; background: rgba(226, 75, 160, 0.15); border-color: rgba(226, 75, 160, 0.45); }
+
+.variant-pills { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+
+.vpill {
+  height: 30px; padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card-hover);
+  color: var(--text-muted);
+  font-size: 11.5px; font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.vpill:hover { background: var(--card-elev); color: var(--text); }
+.vpill:active { transform: scale(0.97); }
+.vpill.active {
+  background: linear-gradient(135deg, #6571f5 0%, #5865f2 55%, #4650c6 100%);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  box-shadow: 0 5px 14px rgba(88, 101, 242, 0.3);
+}
+
 /* -------------------------------------------------------------- responsive */
 @media (max-width: 1100px) {
   .sidebar { width: 204px; flex-basis: 204px; }

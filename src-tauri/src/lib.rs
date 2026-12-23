@@ -344,9 +344,11 @@ async fn get_build(
     tauri::async_runtime::spawn_blocking(move || {
         let data = shared.wait_static()?;
         let mode = mode.unwrap_or_else(|| "rift".to_string());
-        shared
+        let mut build = shared
             .fetcher
-            .get_build(&data, champion_id, role.as_deref(), &mode, force.unwrap_or(false))
+            .get_build(&data, champion_id, role.as_deref(), &mode, force.unwrap_or(false))?;
+        data.apply_build_tags(&mut build);
+        Ok(build)
     })
     .await
     .map_err(join_err)?
@@ -365,14 +367,16 @@ async fn get_matchup_build(
     tauri::async_runtime::spawn_blocking(move || {
         let data = shared.wait_static()?;
         let mode = mode.unwrap_or_else(|| "rift".to_string());
-        shared.fetcher.get_matchup_build(
+        let mut build = shared.fetcher.get_matchup_build(
             &data,
             champion_id,
             enemy_id,
             role.as_deref(),
             &mode,
             force.unwrap_or(false),
-        )
+        )?;
+        data.apply_build_tags(&mut build);
+        Ok(build)
     })
     .await
     .map_err(join_err)?

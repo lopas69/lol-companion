@@ -55,6 +55,7 @@
     modal: null,
     gameTimers: null,
     timerInterval: null,
+    variantIdx: 0,
   };
 
   // ------------------------------------------------------------ static data
@@ -186,7 +187,7 @@
   }
 
   // -------------------------------------------------- full build computation
-  function computeFullItems(build) {
+  function computeFullItems(build, variantIdx) {
     const out = [];
     const add = (ids) => {
       for (const raw of ids || []) {
@@ -194,7 +195,9 @@
         if (id > 0 && out.indexOf(id) === -1 && out.length < 6) out.push(id);
       }
     };
-    const coreOpts = build.core_builds && build.core_builds.length ? build.core_builds[0].item_ids : (build.core_items || []);
+    const variants = build.core_builds && build.core_builds.length ? build.core_builds : null;
+    const vi = variants && variantIdx >= 0 && variantIdx < variants.length ? variantIdx : 0;
+    const coreOpts = variants ? variants[vi].item_ids : (build.core_items || []);
     const bootOpts = build.boots_options && build.boots_options.length ? build.boots_options[0].item_ids : (build.boots || []);
     add(bootOpts);
     add(coreOpts);
@@ -209,7 +212,7 @@
     // to 6 slots from the remaining core-build variants (skipping starters).
     if (out.length < 6) {
       const starters = new Set((build.starting_items || []).map(Number));
-      for (const opt of (build.core_builds || []).slice(1)) {
+      for (const opt of variants || []) {
         for (const raw of opt.item_ids || []) {
           const id = Number(raw);
           if (!starters.has(id) && id > 0 && out.indexOf(id) === -1 && out.length < 6) out.push(id);
@@ -218,6 +221,43 @@
       }
     }
     return out;
+  }
+
+  // Up to 3 selectable build choices: the most popular core first, then
+  // variants with a different primary style (AP / AD / Bruiser / Tank ...).
+  function variantChoices(build) {
+    const variants = (build.core_builds || []).filter((v) => v && v.item_ids && v.item_ids.length);
+    if (variants.length < 2) return [];
+    const choices = [{ idx: 0, label: 'Popular' }];
+    const seen = new Set();
+    const firstTags = variants[0].tags || [];
+    if (firstTags.length) seen.add(firstTags[0]);
+    for (let i = 1; i < variants.length && choices.length < 3; i++) {
+      const t = variants[i].tags || [];
+      const primary = t.length ? t[0] : '';
+      if (primary && seen.has(primary)) continue;
+      if (primary) seen.add(primary);
+      choices.push({ idx: i, label: '' });
+    }
+    // Still offer up to 3 choices even when every variant shares one style.
+    for (let i = 1; i < variants.length && choices.length < 3; i++) {
+      if (!choices.some((c) => c.idx === i)) choices.push({ idx: i, label: '' });
+    }
+    const usedLabels = new Set();
+    return choices.map((c) => {
+      const tags = variants[c.idx].tags || [];
+      const tagLabel = tags.join(' · ');
+      let label = c.label ? c.label + (tagLabel ? ' · ' + tagLabel : '') : (tagLabel || 'Build ' + (c.idx + 1));
+      if (usedLabels.has(label)) label = label + ' ' + (c.idx + 1);
+      usedLabels.add(label);
+      return { idx: c.idx, label: label };
+    });
+  }
+
+  function tagsHtml(tags) {
+    if (!tags || !tags.length) return '';
+    return tags.map((t) =>
+      '<span class="btag btag-' + esc(t.toLowerCase().replace(/[^a-z]/g, '')) + '">' + esc(t) + '</span>').join('');
   }
 
   // --------------------------------------------------- detailed build blocks
@@ -273,14 +313,21 @@
     return html;
   }
 
-  function renderBuildDetails(build) {
+  function renderBuildDetails(build, interactive) {
     let html = '';
-    const final = computeFullItems(build);
+    const choices = interactive ? variantChoices(build) : [];
+    if (S.variantIdx < 0 || (build.core_builds || []).every((v, i) => i !== S.variantIdx)) S.variantIdx = 0;
+    const final = computeFullItems(build, interactive ? S.variantIdx : 0);
     const finalItems = final.length ? final : (build.core_items || []);
 
     if (finalItems.length) {
-      html += card('Final Build', finalItems.length + ' items · boots + core + situational',
-        '<div class="tile-row">' + finalItems.map((id) => tile(itemIcon(id), itemName(id), 48)).join('') + '</div>',
+      let body = '';
+      if (choices.length > 1) {
+        body += '<div class="variant-pills">' + choices.map((c) =>
+          '<button type="button" class="vpill' + (c.idx === S.variantIdx ? ' active' : '') + '" data-action="build-variant" data-idx="' + c.idx + '">' + esc(c.label) + '</button>').join('') + '</div>';
+      }
+      body += '<div class="tile-row">' + finalItems.map((id) => tile(itemIcon(id), itemName(id), 48)).join('') + '</div>';
+      html += card('Final Build', finalItems.length + ' items · boots + core + situational', body,
         { cls: 'card-accent' });
     }
 
@@ -517,6 +564,9 @@
     const badge = $('mode-badge');
     badge.classList.add('hidden');
     badge.textContent = '';
+    const tagsEl = $('build-tags');
+    if (tagsEl) tagsEl.innerHTML = '';
+    S.variantIdx = 0;
   }
 
   function resetChampionView() {
@@ -939,6 +989,7 @@
     }
 
     S.build = build;
+    S.variantIdx = 0;
     S.activeSel = live;
     S.mode = build.mode || live.mode || 'rift';
     S.champ = champOf(sel.champion_id);
@@ -954,6 +1005,9 @@
     badge.textContent = modeLabel(S.mode);
     badge.className = 'badge mode-' + S.mode;
 
+    const tagsEl = $('build-tags');
+    if (tagsEl) tagsEl.innerHTML = tagsHtml(build.tags);
+
     updateQueuePill({ queue_id: live.queue_id || 0, mode: S.mode, position: live.position });
     setStats({
       wr: fmtPct(build.win_rate),
@@ -962,7 +1016,7 @@
     });
 
     fillSummary(build);
-    $('full-inline').innerHTML = renderBuildDetails(build);
+    $('full-inline').innerHTML = renderBuildDetails(build, true);
     fillEnemies(live);
     fillMatchups();
 
@@ -1340,7 +1394,7 @@
       '<div class="all-head"><div class="all-champ">' +
         '<div class="tile-img' + (champ.icon ? '' : ' broken') + '">' + imgHtml(champ.icon) + '</div>' +
         '<div><div class="all-name">' + esc(champ.name) + '</div><div class="all-sub">' + esc(sub) + '</div></div>' +
-      '</div><span class="tag ' + tag + '">' + tagLabel + '</span></div>';
+      '</div><span class="all-tags">' + tagsHtml(build && build.tags) + '</span><span class="tag ' + tag + '">' + tagLabel + '</span></div>';
 
     if (!build) {
       html += '<div class="muted" style="color:var(--loss);padding:2px 0 4px">Could not load build: ' + esc(result.err || 'unknown error') + '</div></div>';
@@ -1492,7 +1546,24 @@
     if (action === 'matchup-build' && champId) { openMatchupBuild(champId); return; }
     if (action === 'ally-build' && champId) { openAllyBuild(champId); return; }
     if (action === 'player-build') { openPlayerBuild(Number(btn.dataset.index)); return; }
+    if (action === 'build-variant') { switchVariant(Number(btn.dataset.idx)); return; }
   });
+
+  // Switches the displayed final build between the 2–3 core choices
+  // (Popular / AP / AD / Bruiser ...) and refreshes the summary core items.
+  function switchVariant(idx) {
+    if (!S.build || isNaN(idx)) return;
+    S.variantIdx = idx;
+    $('full-inline').innerHTML = renderBuildDetails(S.build, true);
+    const variants = S.build.core_builds || [];
+    const opt = variants[idx];
+    if (opt && opt.item_ids && opt.item_ids.length) {
+      $('sum-core').innerHTML = opt.item_ids.map((id) => tile(itemIcon(id), itemName(id), 48)).join('');
+      $('hint-core').textContent = statLine(opt.pick_rate, opt.win_rate, opt.games);
+    }
+    const tagsEl = $('build-tags');
+    if (tagsEl && opt) tagsEl.innerHTML = tagsHtml(opt.tags && opt.tags.length ? opt.tags : S.build.tags);
+  }
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') closeModal();

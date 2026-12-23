@@ -41,12 +41,24 @@ pub struct StyleInfo {
     pub icon: Option<String>,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct ItemStats {
+    pub ad: f64,
+    pub ap: f64,
+    pub hp: f64,
+    pub armor: f64,
+    pub mr: f64,
+    pub crit: f64,
+    pub lethality: f64,
+}
+
 pub struct StaticData {
     pub cache_dir: PathBuf,
     pub version: String,
     pub champions: HashMap<i64, Champion>,
     pub champions_by_slug: HashMap<String, i64>,
     pub items: HashMap<i64, String>,
+    pub item_stats: HashMap<i64, ItemStats>,
     pub spells: HashMap<i64, (String, String)>, // id -> (ddragon id, name)
     pub runes: HashMap<i64, String>,
     pub rune_icons: HashMap<i64, String>,
@@ -97,11 +109,34 @@ impl StaticData {
         }
 
         let mut items = HashMap::new();
+        let mut item_stats: HashMap<i64, ItemStats> = HashMap::new();
         if let Some(obj) = data("item.json")?.get("data").and_then(|v| v.as_object()) {
             for (id, it) in obj {
                 if let Ok(iid) = id.parse::<i64>() {
                     let name = it.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
                     items.insert(iid, name);
+                    let st = it.get("stats").cloned().unwrap_or(Value::Null);
+                    // Data Dragon keys changed across versions (`...Mod` suffix);
+                    // accept both spellings.
+                    let num = |k: &str| {
+                        st.get(k)
+                            .or_else(|| st.get(&format!("{k}Mod")))
+                            .or_else(|| st.get(&format!("{k}PoolMod")))
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(0.0)
+                    };
+                    item_stats.insert(
+                        iid,
+                        ItemStats {
+                            ad: num("FlatPhysicalDamage"),
+                            ap: num("FlatMagicDamage"),
+                            hp: num("FlatHP"),
+                            armor: num("FlatArmor"),
+                            mr: num("FlatSpellBlock"),
+                            crit: num("FlatCritChance"),
+                            lethality: num("FlatPhysicalLethality"),
+                        },
+                    );
                 }
             }
         }
@@ -160,6 +195,7 @@ impl StaticData {
             champions,
             champions_by_slug,
             items,
+            item_stats,
             spells,
             runes,
             rune_icons,
@@ -170,6 +206,68 @@ impl StaticData {
 
     pub fn champion(&self, key: i64) -> Option<&Champion> {
         self.champions.get(&key)
+    }
+
+    /// Classifies a set of items into buildstyle tags (AP / AD / Bruiser /
+    /// Tank / Crit / Hybrid) from aggregated Data Dragon item stats.
+    pub fn classify_items(&self, ids: &[i64]) -> Vec<String> {
+        let (mut ad, mut ap, mut hp, mut armor, mut mr, mut crit) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        for &id in ids {
+            if let Some(s) = self.item_stats.get(&id) {
+                ad += s.ad + s.lethality * 1.5;
+                ap += s.ap;
+                hp += s.hp;
+                armor += s.armor;
+                mr += s.mr;
+                crit += s.crit;
+            }
+        }
+        let resists = armor + mr;
+        let bruiserish = hp >= 600.0 && resists >= 40.0;
+        let mut tags: Vec<String> = Vec::new();
+        if hp >= 1100.0 && resists >= 140.0 && ad < 120.0 && ap < 120.0 {
+            tags.push("Tank".to_string());
+            return tags;
+        }
+        if ap >= 60.0 && ad >= 60.0 {
+            tags.push("Hybrid".to_string());
+        } else if ap >= 50.0 && ap >= ad * 1.3 {
+            tags.push("AP".to_string());
+            if bruiserish {
+                tags.push("Bruiser".to_string());
+            }
+        } else if ad >= 50.0 && ad >= ap * 1.3 {
+            tags.push("AD".to_string());
+            if crit >= 0.30 {
+                tags.push("Crit".to_string());
+            }
+            if bruiserish {
+                tags.push("Bruiser".to_string());
+            }
+        } else if ap >= 50.0 {
+            tags.push("AP".to_string());
+        } else if ad >= 50.0 {
+            tags.push("AD".to_string());
+        }
+        if tags.is_empty() && resists >= 100.0 && hp >= 500.0 {
+            tags.push("Tank".to_string());
+        }
+        tags
+    }
+
+    /// Fills `tags` on the build itself (from its primary core) and on every
+    /// core-build variant, so the UI can offer 2–3 distinct build choices.
+    pub fn apply_build_tags(&self, build: &mut Build) {
+        for opt in build.core_builds.iter_mut() {
+            if opt.tags.is_empty() {
+                opt.tags = self.classify_items(&opt.item_ids);
+            }
+        }
+        if build.core_builds.is_empty() && !build.core_items.is_empty() {
+            build.tags = self.classify_items(&build.core_items);
+        } else if let Some(first) = build.core_builds.first() {
+            build.tags = first.tags.clone();
+        }
     }
 
     pub fn find_champion(&self, text: &str) -> Option<(i64, Champion)> {

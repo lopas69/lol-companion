@@ -11,6 +11,10 @@ pub struct ItemOption {
     pub games: i64,
     #[serde(default)]
     pub win_rate: Option<f64>,
+    /// Buildstyle tags for this option (AP / AD / Bruiser / Tank / Crit /
+    /// Hybrid), computed by the backend from item stats when served.
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -88,6 +92,10 @@ pub struct Build {
     pub skill_win_rate: Option<f64>,
     #[serde(default)]
     pub skill_games: i64,
+    /// Buildstyle tags computed from core item stats: AP / AD / Bruiser /
+    /// Tank / Crit / Hybrid (filled in by the backend when a build is served).
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 impl Build {

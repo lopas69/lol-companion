@@ -662,13 +662,14 @@ pub fn parse_build(
                 pick_rate: st.pick_rate,
                 games: st.games,
                 win_rate: Some(st.win_rate),
+                ..Default::default()
             });
             return;
         }
         let m = STAT_PICK_RE.captures(&txt);
         let pick_rate = m.as_ref().and_then(|c| c.get(1)?.as_str().parse().ok()).unwrap_or(0.0);
         let games = m.as_ref().and_then(|c| parse_int(c.get(2)?.as_str())).unwrap_or(0);
-        bucket.push(ItemOption { item_ids: ids, pick_rate, games, win_rate: None });
+        bucket.push(ItemOption { item_ids: ids, pick_rate, games, win_rate: None, ..Default::default() });
     }
 
     for t in &all_tables {
@@ -860,6 +861,7 @@ pub fn parse_build(
         skill_pick_rate: skill_stats.map(|s| s.pick_rate),
         skill_win_rate: skill_stats.map(|s| s.win_rate),
         skill_games: skill_stats.map(|s| s.games).unwrap_or(0),
+        tags: Vec::new(),
     })
 }
 
